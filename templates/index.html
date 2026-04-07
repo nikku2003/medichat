@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI MediChat</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="sidebar">
+        <h2><i class="fas fa-heartbeat"></i> MediChat AI</h2>
+        <button onclick="toggleModal('symptomModal')" class="sidebar-btn"><i class="fas fa-list-check"></i> Select Symptoms</button>
+        <button onclick="toggleModal('graphModal')" class="sidebar-btn"><i class="fas fa-chart-bar"></i> Model Accuracy</button>
+        <div class="disclaimer">
+            <p><strong>Disclaimer:</strong> This AI is for educational purposes only and does not replace professional medical advice.</p>
+        </div>
+    </div>
+
+    <div class="main-chat">
+        <div class="chat-container" id="chat-box">
+            <div class="message bot">
+                <div class="avatar"><i class="fas fa-robot"></i></div>
+                <div class="msg-content">Hello! I am MediChat AI. Tell me how you are feeling today, or select symptoms from the menu on the left.</div>
+            </div>
+        </div>
+        
+        <div class="input-container">
+            <input type="text" id="user-input" placeholder="Type your symptoms here... (e.g. I have a fever and headache)" onkeypress="handleEnter(event)">
+            <button onclick="sendText()"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+    <!-- Checkbox Modal -->
+    <div id="symptomModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="toggleModal('symptomModal')">&times;</span>
+            <h3>Select Symptoms</h3>
+            <div class="checkbox-grid">
+                {% for sym in symptoms %}
+                <label><input type="checkbox" class="sym-checkbox" value="{{ sym.id }}"> {{ sym.name }}</label>
+                {% endfor %}
+            </div>
+            <button onclick="sendCheckboxes()" class="submit-btn">Predict Disease</button>
+        </div>
+    </div>
+
+    <!-- Graph Modal -->
+    <div id="graphModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="toggleModal('graphModal')">&times;</span>
+            <h3>Model Accuracy Comparison</h3>
+            <img src="{{ url_for('static', filename='accuracy_graph.png') }}" alt="Accuracy Graph" style="width: 100%; border-radius: 8px;">
+        </div>
+    </div>
+
+    <script>
+        const chatBox = document.getElementById('chat-box');
+
+        function toggleModal(id) {
+            const modal = document.getElementById(id);
+            modal.style.display = modal.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        function appendMessage(sender, text, isHtml = false) {
+            const div = document.createElement('div');
+            div.className = `message ${sender}`;
+            const avatar = sender === 'bot' ? '<i class="fas fa-robot"></i>' : '<i class="fas fa-user"></i>';
+            
+            let content = isHtml ? text : `<p>${text}</p>`;
+            div.innerHTML = `<div class="avatar">${avatar}</div><div class="msg-content">${content}</div>`;
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter') sendText();
+        }
+
+        async function sendText() {
+            const input = document.getElementById('user-input');
+            const text = input.value.trim();
+            if (!text) return;
+            
+            appendMessage('user', text);
+            input.value = '';
+            fetchPrediction({ type: 'text', text: text });
+        }
+
+        function sendCheckboxes() {
+            toggleModal('symptomModal');
+            const checkboxes = document.querySelectorAll('.sym-checkbox:checked');
+            let selected = Array.from(checkboxes).map(cb => cb.value);
+            
+            if (selected.length === 0) {
+                alert("Please select at least one symptom.");
+                return;
+            }
+            appendMessage('user', `<i>Selected symptoms manually from list.</i>`, true);
+            fetchPrediction({ type: 'checkbox', symptoms: selected });
+        }
+
+        async function fetchPrediction(payload) {
+            appendMessage('bot', 'Analyzing symptoms... <i class="fas fa-spinner fa-spin"></i>', true);
+            const loadingMsg = chatBox.lastChild;
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                
+                chatBox.removeChild(loadingMsg);
+
+                if (data.error) {
+                    appendMessage('bot', `⚠️ ${data.error}`);
+                    return;
+                }
+
+                let precList = data.precautions.map(p => `<li>${p}</li>`).join('');
+                let sympList = data.extracted_symptoms.join(', ');
+
+                let htmlResponse = `
+                    <p><strong>Identified Symptoms:</strong> ${sympList}</p>
+                    <p><strong>Predicted Disease:</strong> <span style="color:#10a37f; font-size:1.2em;">${data.disease}</span></p>
+                    <p><strong>Confidence:</strong> ${data.confidence}%</p>
+                    <div class="info-box">
+                        <strong>Description:</strong> ${data.description}
+                    </div>
+                    <div class="info-box">
+                        <strong>Recommended Precautions:</strong>
+                        <ul>${precList}</ul>
+                    </div>
+                `;
+                appendMessage('bot', htmlResponse, true);
+            } catch (error) {
+                chatBox.removeChild(loadingMsg);
+                appendMessage('bot', 'Sorry, server error occurred.');
+            }
+        }
+    </script>
+</body>
+</html>

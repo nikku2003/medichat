@@ -1,0 +1,5 @@
+{
+  "name": "MediChat AI: Disease Prediction Chatbot",
+  "description": "A modern, NLP-powered chatbot that predicts diseases based on symptoms using machine learning logic. Features a ChatGPT-style UI, symptom extraction, and detailed health precautions.",
+  "requestFramePermissions": []
+}
